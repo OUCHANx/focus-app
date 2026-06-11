@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="day">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voyage</title>
+  <meta name="description" content="Voyage — a calm, sailing-themed focus timer. Set sail, stay focused, and discover islands. No account, works offline.">
+  <meta name="theme-color" content="#FBF6EC">
+  <link id="favicon" rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="harbor">
+
+  <!-- ======== sea scene (persistent backdrop) ======== -->
+  <div id="scene" aria-hidden="true">
+    <svg class="sea" viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <!-- sky -->
+      <rect x="0" y="0" width="1200" height="675" fill="var(--bg)"/>
+      <rect x="0" y="392" width="1200" height="58" fill="var(--bg-horizon)"/>
+
+      <!-- sun (day) -->
+      <g id="sun">
+        <circle cx="920" cy="150" r="72" fill="var(--accent)" opacity="0.14"/>
+        <circle cx="920" cy="150" r="46" fill="var(--accent)" opacity="0.8"/>
+      </g>
+
+      <!-- moon & stars (night) -->
+      <g id="moon-g">
+        <circle cx="920" cy="150" r="42" fill="var(--moon)" opacity="0.95"/>
+        <circle cx="934" cy="140" r="35" fill="var(--bg)"/>
+        <circle cx="180" cy="90" r="2.2" fill="var(--moon)" opacity="0.8"/>
+        <circle cx="320" cy="160" r="1.6" fill="var(--moon)" opacity="0.7"/>
+        <circle cx="480" cy="70" r="2" fill="var(--moon)" opacity="0.85"/>
+        <circle cx="610" cy="190" r="1.5" fill="var(--moon)" opacity="0.6"/>
+        <circle cx="740" cy="100" r="2.4" fill="var(--moon)" opacity="0.8"/>
+        <circle cx="1060" cy="230" r="1.7" fill="var(--moon)" opacity="0.7"/>
+        <circle cx="1130" cy="80" r="2" fill="var(--moon)" opacity="0.8"/>
+      </g>
+
+      <!-- clouds -->
+      <g class="cloud cloud-1" opacity="0.75">
+        <ellipse cx="180" cy="120" rx="40" ry="15" fill="var(--cloud)"/>
+        <ellipse cx="212" cy="111" rx="30" ry="12" fill="var(--cloud)"/>
+        <ellipse cx="152" cy="113" rx="26" ry="11" fill="var(--cloud)"/>
+      </g>
+      <g class="cloud cloud-2" opacity="0.55">
+        <ellipse cx="520" cy="210" rx="32" ry="12" fill="var(--cloud)"/>
+        <ellipse cx="546" cy="203" rx="24" ry="10" fill="var(--cloud)"/>
+      </g>
+
+      <!-- waves: back & mid (d generated in app.js) -->
+      <path id="wave-back" class="wave" d="" fill="var(--sea-1)"/>
+      <path id="wave-mid" class="wave" d="" fill="var(--sea-2)"/>
+
+      <!-- destination island -->
+      <svg id="scene-island" x="860" y="380" width="240" height="160" viewBox="0 0 120 80" overflow="visible">
+        <g id="scene-island-inner"></g>
+      </svg>
+
+      <!-- dock -->
+      <g id="dock">
+        <rect x="50" y="500" width="7" height="42" fill="var(--trunk)"/>
+        <rect x="116" y="500" width="7" height="42" fill="var(--trunk)"/>
+        <rect x="24" y="492" width="116" height="9" rx="3" fill="var(--trunk)"/>
+      </g>
+
+      <!-- boat -->
+      <g id="boat-track">
+        <g id="boat-bob">
+          <path d="M-36 -2 L36 -2 L26 12 L-26 12 Z" fill="var(--hull)"/>
+          <rect x="-1.5" y="-48" width="3" height="46" fill="var(--trunk)"/>
+          <path d="M3 -44 L32 -6 L3 -6 Z" fill="var(--sail)"/>
+          <path d="M-3 -40 L-28 -6 L-3 -6 Z" fill="var(--sail)" opacity="0.92"/>
+          <path d="M-1.5 -48 l-11 3.5 l11 3.5 Z" fill="var(--accent)"/>
+        </g>
+      </g>
+
+      <!-- waves: front & deep water -->
+      <path id="wave-front" class="wave" d="" fill="var(--sea-3)"/>
+      <rect x="0" y="642" width="1200" height="33" fill="var(--sea-4)"/>
+    </svg>
+  </div>
+
+  <!-- ======== top bar ======== -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-name" data-i18n="app.name">Voyage</span>
+      <span class="brand-tag" data-i18n="app.tagline">A sailing focus timer</span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-logbook" class="btn-ghost" data-i18n="nav.logbook">Logbook</button>
+      <button id="btn-settings" class="btn-ghost" data-i18n="nav.settings">Settings</button>
+      <select id="lang-select" class="lang" data-i18n-attr="aria-label:nav.language"></select>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======== harbor ======== -->
+    <section id="view-harbor">
+      <div class="card">
+        <span class="field-label" id="lbl-length" data-i18n="harbor.length">Voyage length</span>
+        <div class="pills" id="duration-pills" role="group" aria-labelledby="lbl-length">
+          <button type="button" data-min="15" aria-pressed="false">15</button>
+          <button type="button" data-min="25" aria-pressed="false">25</button>
+          <button type="button" data-min="45" aria-pressed="false">45</button>
+          <button type="button" data-min="60" aria-pressed="false">60</button>
+          <button type="button" data-min="90" aria-pressed="false">90</button>
+          <input type="number" id="custom-min" min="5" max="180" step="5" value="25"
+                 data-i18n-attr="aria-label:harbor.customMinutes">
+        </div>
+
+        <span class="field-label" data-i18n="harbor.destination">Destination</span>
+        <div class="dest">
+          <div id="dest-art"></div>
+          <div class="dest-info">
+            <div id="dest-region"></div>
+            <div id="dest-name"></div>
+            <div id="dest-meta"></div>
+            <p id="dest-note" hidden></p>
+          </div>
+        </div>
+
+        <span class="field-label" id="lbl-cargo" data-i18n="harbor.cargo">Cargo</span>
+        <div class="seg" id="cargo-seg" role="group" aria-labelledby="lbl-cargo">
+          <button type="button" data-cargo="study" aria-pressed="true" data-i18n="cargo.study">Study</button>
+          <button type="button" data-cargo="work" aria-pressed="false" data-i18n="cargo.work">Work</button>
+          <button type="button" data-cargo="create" aria-pressed="false" data-i18n="cargo.create">Create</button>
+        </div>
+
+        <span class="field-label" aria-hidden="true">&nbsp;</span>
+        <input type="text" id="intention" maxlength="80" autocomplete="off"
+               data-i18n-attr="placeholder:harbor.intention">
+
+        <button id="btn-castoff" class="btn-primary" data-i18n="harbor.castOff">Cast off</button>
+      </div>
+      <p class="harbor-footer" data-i18n="harbor.footer">No account. Works offline. Your logbook stays on this device.</p>
+    </section>
+
+    <!-- ======== voyage ======== -->
+    <section id="view-voyage">
+      <p id="castoff-caption" data-i18n="harbor.castOffCaption">Mooring line cast off.</p>
+      <div id="voyage-top">
+        <button id="countdown" type="button" data-i18n-attr="title:voyage.readoutToggle;aria-description:voyage.readoutToggle">25:00</button>
+        <p id="voyage-dest-line"><span id="voyage-dest"></span> · <span id="countdown-sub"></span></p>
+        <p id="intention-line" hidden></p>
+      </div>
+      <div id="voyage-controls">
+        <button id="btn-turnback" class="btn-ghost" data-i18n="voyage.turnBack">Turn back</button>
+        <button id="btn-openwater" class="btn-ghost" data-i18n="voyage.openWater">Open water</button>
+        <button id="btn-still" class="btn-ghost" data-i18n="voyage.still">Still water</button>
+        <input type="range" id="voyage-volume" min="0" max="100" value="38"
+               data-i18n-attr="aria-label:settings.volume">
+      </div>
+      <p id="openwater-hint" data-i18n="voyage.openWaterHint">Esc to return</p>
+    </section>
+
+    <!-- ======== arrival ======== -->
+    <section id="view-arrival">
+      <div class="card">
+        <h2 id="arrival-title" tabindex="-1"></h2>
+        <div id="arrival-art"></div>
+        <div id="arrival-name"></div>
+        <p id="arrival-flavor"></p>
+        <p id="arrival-revisit" hidden></p>
+        <p id="arrival-meta"></p>
+        <div class="arrival-actions">
+          <button id="btn-again" class="btn-primary" data-i18n="arrival.again">Set sail again</button>
+          <button id="btn-view-logbook" class="btn-ghost" data-i18n="arrival.viewLogbook">View logbook</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======== logbook ======== -->
+    <section id="view-logbook">
+      <div class="logbook-inner">
+        <div class="logbook-head">
+          <h1 data-i18n="logbook.title" tabindex="-1">Logbook</h1>
+          <span class="rank-badge"><span data-i18n="rank.label">Rank</span> · <span id="rank-name"></span></span>
+          <button id="btn-logbook-back" class="btn-soft" data-i18n="logbook.back">Back to harbor</button>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat">
+            <div class="stat-label" data-i18n="stats.totalFocus">Total focus</div>
+            <div class="stat-value" id="stat-total"></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" data-i18n="stats.voyages">Voyages</div>
+            <div class="stat-value" id="stat-voyages"></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" data-i18n="stats.islands">Islands</div>
+            <div class="stat-value" id="stat-islands"></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" data-i18n="stats.miles">Nautical miles</div>
+            <div class="stat-value" id="stat-miles"></div>
+          </div>
+        </div>
+
+        <h2 data-i18n="logbook.collection">Island collection</h2>
+        <div id="collection"></div>
+
+        <h2 data-i18n="logbook.log">Voyage log</h2>
+        <div id="voyage-log"></div>
+
+        <div class="logbook-footer">
+          <button id="btn-export" class="btn-soft" data-i18n="logbook.export">Export logbook (JSON)</button>
+          <button id="btn-import" class="btn-soft" data-i18n="logbook.import">Import</button>
+          <input type="file" id="file-import" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======== settings ======== -->
+  <div id="settings-backdrop"></div>
+  <aside id="settings-panel" role="dialog" aria-modal="false" data-i18n-attr="aria-label:settings.title">
+    <div class="settings-head">
+      <h2 data-i18n="settings.title">Settings</h2>
+      <button id="btn-settings-close" class="btn-ghost" data-i18n="settings.close">Close</button>
+    </div>
+
+    <div class="set-group">
+      <span class="field-label" data-i18n="nav.language">Language</span>
+      <div class="set-row">
+        <select id="set-lang" data-i18n-attr="aria-label:nav.language"></select>
+      </div>
+    </div>
+
+    <div class="set-group">
+      <span class="field-label" id="lbl-theme" data-i18n="settings.theme">Theme</span>
+      <div class="seg" id="set-theme" role="group" aria-labelledby="lbl-theme">
+        <button type="button" data-theme-opt="auto" aria-pressed="true" data-i18n="theme.auto">Auto</button>
+        <button type="button" data-theme-opt="day" aria-pressed="false" data-i18n="theme.day">Day</button>
+        <button type="button" data-theme-opt="night" aria-pressed="false" data-i18n="theme.night">Night</button>
+      </div>
+    </div>
+
+    <div class="set-group">
+      <span class="field-label" data-i18n="settings.sound">Sound</span>
+      <div class="set-row">
+        <label for="set-ambience" data-i18n="settings.ambience">Ocean ambience</label>
+        <input type="checkbox" id="set-ambience">
+      </div>
+      <div class="set-row">
+        <label for="set-volume" data-i18n="settings.volume">Volume</label>
+        <input type="range" id="set-volume" min="0" max="100" value="38">
+      </div>
+      <div class="set-row">
+        <label for="set-bell" data-i18n="settings.bell">Arrival bell</label>
+        <input type="checkbox" id="set-bell">
+      </div>
+      <div class="set-row" id="row-notify">
+        <label for="set-notify" data-i18n="settings.notify">Notify me on arrival</label>
+        <input type="checkbox" id="set-notify">
+      </div>
+    </div>
+
+    <div class="set-group">
+      <span class="field-label" data-i18n="settings.display">Display</span>
+      <div class="set-row" id="row-wakelock">
+        <label for="set-wakelock" data-i18n="settings.wakeLock">Keep the voyage on screen</label>
+        <input type="checkbox" id="set-wakelock">
+      </div>
+      <p class="set-note" data-i18n="settings.wakeLockNote">Only applies while this tab stays visible.</p>
+      <div class="set-row">
+        <label for="set-still" data-i18n="settings.stillWater">Still water (pause the scene)</label>
+        <input type="checkbox" id="set-still">
+      </div>
+    </div>
+
+    <div class="set-group">
+      <span class="field-label" data-i18n="settings.data">Logbook data</span>
+      <div class="set-row">
+        <button id="set-export" class="btn-soft" data-i18n="logbook.export">Export logbook (JSON)</button>
+        <button id="set-import" class="btn-soft" data-i18n="logbook.import">Import</button>
+      </div>
+    </div>
+
+    <p class="version">Voyage v1.0.0</p>
+  </aside>
+
+  <!-- ======== turn-back confirm ======== -->
+  <div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <h2 id="confirm-title" data-i18n="voyage.confirmTitle">Drop anchor and turn back?</h2>
+      <p id="confirm-body"></p>
+      <div class="modal-actions">
+        <button id="btn-keep" class="btn-primary" data-i18n="voyage.keepSailing">Keep sailing</button>
+        <button id="btn-confirm-turnback" class="btn-ghost" data-i18n="voyage.turnBack">Turn back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======== notification opt-in banner ======== -->
+  <div id="notify-banner" role="status">
+    <p data-i18n="notifyBanner.text">Sound the bell when you arrive? One notification per voyage, nothing more.</p>
+    <div class="banner-actions">
+      <button id="notify-allow" class="btn-soft" data-i18n="notifyBanner.allow">Enable notifications</button>
+      <button id="notify-later" class="btn-soft" data-i18n="notifyBanner.later">Not now</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <noscript>
+    <p style="position:fixed;inset:40% 0 auto;text-align:center;">Voyage needs JavaScript to sail.</p>
+  </noscript>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/islands.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
