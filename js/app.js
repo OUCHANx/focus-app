@@ -116,6 +116,46 @@
 
   /* ---- scene ---- */
 
+  /* Reposition dock / boat / island / sun for the visible slice of the scene.
+     preserveAspectRatio="slice" crops the sides on portrait phones, so every
+     actor is placed inside the actually-visible band of viewBox coordinates. */
+  function layoutScene() {
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return;
+    var scale = Math.max(w / 1200, h / 675);
+    var visW = w / scale;
+    var L = 600 - visW / 2;
+    var R = 600 + visW / 2;
+    var margin = Math.max(8, visW * 0.02);
+    var narrow = visW < 700;
+
+    var dockS = narrow ? 0.55 : 1;
+    var dockX = L + margin;
+    $('#dock').setAttribute('transform',
+      'translate(' + (dockX - 24 * dockS).toFixed(1) + ' ' + (503 * (1 - dockS)).toFixed(1) + ') scale(' + dockS + ')');
+    var dockEnd = dockX + (160 - 24) * dockS;
+
+    var boatScale = Math.max(0.62, Math.min(1, visW / 1100));
+    var islandW = Math.max(110, Math.min(240, visW * (narrow ? 0.42 : 0.5)));
+    var islandH = islandW * 2 / 3;
+    var islandX = R - margin * 0.5 - islandW;
+    var si = $('#scene-island');
+    si.setAttribute('x', islandX.toFixed(1));
+    si.setAttribute('y', (508 - islandH * 0.8).toFixed(1));
+    si.setAttribute('width', islandW.toFixed(1));
+    si.setAttribute('height', islandH.toFixed(1));
+
+    var x0 = dockEnd + 28 * boatScale + 18;
+    var end = islandX + islandW * 0.42;
+    var span = Math.max(110, end - x0);
+    var scene = $('#scene');
+    scene.style.setProperty('--boat-x0', x0.toFixed(1) + 'px');
+    scene.style.setProperty('--boat-span', span.toFixed(1) + 'px');
+    scene.style.setProperty('--boat-scale', boatScale.toFixed(3));
+    scene.style.setProperty('--sun-shift', ((L + visW * (narrow ? 0.84 : 0.78)) - 920).toFixed(1) + 'px');
+    scene.style.setProperty('--sun-y', narrow ? '62px' : '0px'); // keep clear of the countdown
+  }
+
   function buildWaves() {
     // Full wavelength must divide 1200 so the translateX(-1200px) loop is seamless.
     var make = function (baseY, amp, period) {
@@ -129,9 +169,17 @@
     $('#wave-front').setAttribute('d', make(565, 10, 100));
   }
 
+  var lastProgressWriteAt = 0;
+
   function setProgress(p, instant) {
+    p = Math.max(0, Math.min(1, p));
+    // The boat transitions over 1s anyway — 1Hz writes are visually identical
+    // and avoid re-targeting the transition 4x a second.
+    var now = Date.now();
+    if (!instant && p > 0 && p < 1 && now - lastProgressWriteAt < 900) return;
+    lastProgressWriteAt = now;
     if (instant) document.documentElement.classList.add('no-anim');
-    document.documentElement.style.setProperty('--progress', String(Math.max(0, Math.min(1, p))));
+    $('#scene').style.setProperty('--progress', String(p));
     if (instant) {
       void document.documentElement.offsetWidth; // flush so the jump isn't animated
       document.documentElement.classList.remove('no-anim');
@@ -207,8 +255,21 @@
     $('#dest-name').textContent = dest.isNew && !dest.sandbar ? '???' : destName(dest);
     $('#dest-region').textContent = t(dest.tier.region);
     $('#dest-meta').textContent = fmtMinutes(selectedMin) + ' · ' + t('harbor.nmi', { n: selectedMin });
-    $('#dest-note').textContent = dest.sandbar ? t('harbor.sandbarNote') : '';
-    $('#dest-note').hidden = !dest.sandbar;
+    var note = '';
+    if (dest.sandbar) {
+      note = t('harbor.sandbarNote');
+    } else {
+      // Quiet information scent when the next region is almost in reach.
+      for (var ti = 0; ti < Islands.TIERS.length; ti++) {
+        var nt = Islands.TIERS[ti];
+        if (nt.min > selectedMin && nt.min - selectedMin <= 5) {
+          note = t('harbor.nextTier', { region: t(nt.region), min: nt.min });
+          break;
+        }
+      }
+    }
+    $('#dest-note').textContent = note;
+    $('#dest-note').hidden = !note;
   }
 
   function selectMinutes(min) {
@@ -253,18 +314,17 @@
       rem = total;
     }
     var remNmi = Math.ceil(rem / 60000);
-    if (readout === 'time') {
-      $('#countdown').textContent = fmtCountdown(rem);
-      $('#countdown-sub').textContent = t('voyage.toGo', { n: remNmi });
-    } else {
-      $('#countdown').textContent = t('harbor.nmi', { n: remNmi });
-      $('#countdown-sub').textContent = fmtCountdown(rem);
-    }
+    var big = readout === 'time' ? fmtCountdown(rem) : t('harbor.nmi', { n: remNmi });
+    var sub = readout === 'time' ? t('voyage.toGo', { n: remNmi }) : fmtCountdown(rem);
+    if (big !== lastBig) { $('#countdown').textContent = big; lastBig = big; }
+    if (sub !== lastSub) { $('#countdown-sub').textContent = sub; lastSub = sub; }
     setProgress(1 - rem / total, instant);
     if (currentDest) {
-      document.title = t('harbor.nmi', { n: remNmi }) + ' ⛵ ' + maskedDestName(currentDest);
+      var title = t('harbor.nmi', { n: remNmi }) + ' ⛵ ' + maskedDestName(currentDest);
+      if (title !== lastTitle) { document.title = title; lastTitle = title; }
     }
   }
+  var lastBig = '', lastSub = '', lastTitle = '';
 
   function tick() {
     if (!voyage || finished) return;
@@ -328,6 +388,8 @@
     cap.classList.remove('show');
     void cap.offsetWidth;
     cap.classList.add('show');
+    document.body.classList.add('departing'); // sails rise
+    setTimeout(function () { document.body.classList.remove('departing'); }, 1400);
     startTicking();
   }
 
@@ -335,15 +397,17 @@
     return logbook.some(function (e) { return e.startedAt === v.startedAt; });
   }
 
-  function finishVoyage() {
+  function finishVoyage(opts) {
     if (!voyage || finished) return;
     finished = true;
     stopTicking();
     closeConfirm(false); // the question may still be open when the ship arrives
     var v = voyage;
     var dest = destOfVoyage(v);
+    var rankUp = null;
 
     if (!alreadyLogged(v)) {
+      var rankBefore = rankFor(stats.nmi);
       logbook.push({
         type: 'arrival', islandId: v.islandId, startedAt: v.startedAt, at: v.endTime,
         durationMin: v.durationMin, elapsedMin: v.durationMin, cargo: v.cargo, intention: v.intention
@@ -353,6 +417,8 @@
       stats.voyages += 1;
       stats.nmi += v.durationMin;
       lsSet(LS.stats, stats);
+      var rankAfter = rankFor(stats.nmi);
+      if (rankAfter !== rankBefore) rankUp = rankAfter;
     }
     lsRemove(LS.current);
 
@@ -365,14 +431,22 @@
 
     if (document.hidden) notifyArrival(dest, v);
 
-    arrivalInfo = { dest: dest, v: v };
+    arrivalInfo = { dest: dest, v: v, rankUp: rankUp };
     setProgress(1, false);
-    setView('arrival');
-    renderArrival(); // after the view is visible so the live region announces
-    document.title = '🏝️ ' + t('arrival.landHo');
-    setFavicon(true);
-    $('#arrival-title').focus({ preventScroll: true });
     voyage = null;
+
+    var showCard = function () {
+      setView('arrival');
+      renderArrival(); // after the view is visible so the live region announces
+      document.title = '🏝️ ' + t('arrival.landHo');
+      setFavicon(true);
+      $('#arrival-title').focus({ preventScroll: true });
+    };
+    // Give the ship its arrival beat: let it visibly glide the last stretch to
+    // the island before the card rises (mirrors the turn-back drift). Skipped
+    // when the voyage already ended while the page was closed or hidden.
+    if ((opts && opts.instant) || document.hidden) showCard();
+    else setTimeout(showCard, 1900);
   }
 
   function renderArrival() {
@@ -387,6 +461,9 @@
     $('#arrival-flavor').textContent = flavor;
     $('#arrival-revisit').textContent = (!dest.sandbar && !dest.isNew) ? t('arrival.returnVisit') : '';
     $('#arrival-revisit').hidden = dest.sandbar || dest.isNew;
+    var rankUp = arrivalInfo.rankUp;
+    $('#arrival-rankup').textContent = rankUp ? t('arrival.rankUp', { rank: t(rankUp) }) : '';
+    $('#arrival-rankup').hidden = !rankUp;
     $('#arrival-meta').textContent =
       fmtMinutes(v.durationMin) + ' · ' + t('harbor.nmi', { n: v.durationMin }) + ' · ' + fmtDate(v.endTime);
   }
@@ -526,8 +603,19 @@
     return 'rank.deckhand';
   }
 
+  var RANK_STEPS = [
+    [500, 'rank.bosun'], [1500, 'rank.navigator'], [4000, 'rank.captain'], [10000, 'rank.admiral']
+  ];
+
   function renderLogbook() {
     $('#rank-name').textContent = t(rankFor(stats.nmi));
+    var nextRank = null;
+    for (var ri = 0; ri < RANK_STEPS.length; ri++) {
+      if (stats.nmi < RANK_STEPS[ri][0]) { nextRank = RANK_STEPS[ri]; break; }
+    }
+    $('#rank-progress').textContent = nextRank
+      ? t('rank.progress', { n: nextRank[0] - stats.nmi, rank: t(nextRank[1]) })
+      : '';
     $('#stat-total').textContent = fmtMinutes(stats.totalMin);
     $('#stat-voyages').textContent = fmtNum(stats.voyages);
     var visits = visitsByIsland();
@@ -546,7 +634,9 @@
       var section = document.createElement('section');
       section.className = 'region';
       var head = document.createElement('h3');
-      head.textContent = t(tier.region);
+      var pool = Islands.ofTier(tier.tier);
+      var found = pool.filter(function (i) { return !!visits[i.id]; }).length;
+      head.textContent = t(tier.region) + ' · ' + fmtNum(found) + ' / ' + fmtNum(pool.length);
       var hint = document.createElement('p');
       hint.className = 'region-hint';
       hint.textContent = t('logbook.tierHint', { min: tier.min });
@@ -600,7 +690,7 @@
     if (!logbook.length) {
       var empty = document.createElement('p');
       empty.className = 'log-empty';
-      empty.textContent = t('logbook.empty');
+      empty.textContent = t('logbook.empty') + ' ' + t('logbook.emptyHint');
       list.appendChild(empty);
       return;
     }
@@ -702,7 +792,11 @@
     var wasOpen = $('#settings-panel').classList.contains('open');
     $('#settings-panel').classList.remove('open');
     $('#settings-backdrop').classList.remove('open');
-    if (wasOpen) $('#btn-settings').focus({ preventScroll: true });
+    if (wasOpen) {
+      var back = document.body.getAttribute('data-view') === 'voyage'
+        ? $('#btn-voyage-settings') : $('#btn-settings');
+      back.focus({ preventScroll: true });
+    }
   }
 
   function setVolumeFromSlider(value) {
@@ -761,22 +855,25 @@
       var dest = destOfVoyage(cur);
       setupVoyageView(dest);
       if (cur.endTime <= Date.now()) {
-        finishVoyage();
+        finishVoyage({ instant: true });
       } else {
         setView('voyage');
         renderTick(true);
         startTicking();
         if (settings.wakeLock) requestWakeLock();
         // Audio can only start after a user gesture; arm a one-time unlock.
+        // touchend included: iOS qualifies the gesture at finger-lift.
+        var unlocked = false;
         var unlockOnce = function () {
-          if (voyage && !finished) {
-            Audio.unlock();
-            Audio.setAmbience(settings.ambience);
-            Audio.setVolume(settings.volume);
-            Audio.sail();
-          }
+          if (unlocked || !voyage || finished) return;
+          unlocked = true;
+          Audio.unlock();
+          Audio.setAmbience(settings.ambience);
+          Audio.setVolume(settings.volume);
+          Audio.sail();
         };
         document.addEventListener('pointerdown', unlockOnce, { once: true });
+        document.addEventListener('touchend', unlockOnce, { once: true });
       }
     } catch (e) {
       // Whatever went wrong, recover to a usable harbor.
@@ -844,6 +941,7 @@
     $('#btn-logbook').addEventListener('click', function () { setView('logbook'); });
     $('#btn-logbook-back').addEventListener('click', function () { setView('harbor'); });
     $('#btn-settings').addEventListener('click', openSettings);
+    $('#btn-voyage-settings').addEventListener('click', openSettings);
     $('#btn-settings-close').addEventListener('click', closeSettings);
     $('#settings-backdrop').addEventListener('click', closeSettings);
 
@@ -968,17 +1066,34 @@
     var wake = function () { if (voyage && !finished) tick(); };
     document.addEventListener('visibilitychange', function () {
       wake();
-      if (!document.hidden && settings.wakeLock && voyage && !finished) requestWakeLock();
+      if (!document.hidden) {
+        if (settings.wakeLock && voyage && !finished) requestWakeLock();
+        // iOS may leave the context 'interrupted' after calls/route changes.
+        if (voyage && !finished) Audio.resumeIfNeeded();
+      }
     });
     window.addEventListener('focus', wake);
     window.addEventListener('pageshow', wake);
     window.addEventListener('storage', onStorageEvent);
+
+    var relayout = null;
+    var queueLayout = function () {
+      clearTimeout(relayout);
+      relayout = setTimeout(layoutScene, 120);
+    };
+    window.addEventListener('resize', queueLayout);
+    window.addEventListener('orientationchange', queueLayout);
+
+    // Build the audio buffers on the first touch so cast-off never stutters.
+    document.addEventListener('pointerdown', function () { Audio.prewarm(); },
+      { once: true, passive: true });
   }
 
   /* ---- boot ---- */
 
   function boot() {
     buildWaves();
+    layoutScene();
     applyTheme();
     applyStillWater();
     darkMedia.addEventListener
@@ -990,6 +1105,10 @@
     syncSettingsUI();
     setTitleIdle();
     resume();
+    // https only: a cache-first worker on localhost makes development confusing.
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* offline still works via HTTP cache */ });
+    }
   }
 
   if (document.readyState === 'loading') {

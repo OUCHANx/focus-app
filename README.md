@@ -11,7 +11,10 @@ waters you can reach: 24 islands wait across six regions, from the Coastal
 Coves (15 min) to the Mythic Reaches (120 min+).
 
 - **No account, no server, no tracking** — your logbook lives in your browser
-- **Works offline** once loaded
+- **Works offline** — a service worker caches the whole app
+- **Installs like an app on phones** — responsive portrait layout, safe-area
+  aware, 44px touch targets; add it to your home screen from the browser menu
+  (iOS: Share → Add to Home Screen)
 - **8 languages** — English, 简体中文, Español, 日本語, Português, Français, Deutsch, 한국어
 - **Day & night themes** (follows your system, or set manually)
 - **Generated ocean sound** — gentle waves, a departure tick and an arrival bell,
@@ -59,8 +62,10 @@ css/style.css       design tokens (day/night), scene animation, layout
 js/i18n.js          8-language dictionary + tiny runtime (no library)
 js/islands.js       24 islands: data + flat SVG art, drawn with CSS variables
 js/audio.js         Web Audio: noise-based ocean ambience, chimes (no assets)
-js/app.js           timer engine, persistence, views, notifications
-assets/             SVG favicons (idle / arrival)
+js/app.js           timer engine, persistence, scene layout, views
+sw.js               offline cache (registered on https only)
+manifest.webmanifest  PWA install metadata
+assets/             SVG favicons + PNG app icons
 tools/check-i18n.mjs  key-parity check across all dictionaries
 ```
 
@@ -76,6 +81,11 @@ tools/check-i18n.mjs  key-parity check across all dictionaries
 - A second tab mirrors the running voyage via the `storage` event; duplicate
   bookkeeping is prevented by a per-voyage `startedAt` key.
 - All data can be exported/imported as JSON from the logbook.
+- The scene SVG uses `preserveAspectRatio: slice`, which crops the sides on
+  portrait phones — `layoutScene()` in `js/app.js` repositions the dock, boat
+  track, island and sun into the visible band on every resize.
+- When you change any cached file, bump `CACHE` in `sw.js` so installed
+  clients pick up the new version.
 
 ## 日本語
 

@@ -58,7 +58,7 @@
     var now = ctx.currentTime;
 
     masterGain = ctx.createGain();
-    masterGain.gain.value = ambienceOn ? volume : 0;
+    masterGain.gain.value = 0; // silent until sail(); lets prewarm build the graph safely
     masterGain.connect(ctx.destination);
 
     var swellGain = ctx.createGain();
@@ -109,14 +109,20 @@
     nodes = { swellGain: swellGain };
   }
 
-  function ensureCtx() {
-    if (!ctx) {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return false;
+  function createCtx() {
+    if (ctx) return true;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
       ctx = new AC();
       buildAmbience();
-    }
-    if (ctx.state === 'suspended') {
+    } catch (e) { ctx = null; return false; }
+    return true;
+  }
+
+  function ensureCtx() {
+    if (!createCtx()) return false;
+    if (ctx.state !== 'running') {
       var p = ctx.resume();
       if (p && p.catch) p.catch(function () { /* needs a gesture; sail()/strike() retry later */ });
     }
@@ -186,9 +192,30 @@
     [3.0, 1.33, 0.15], [3.76, 1.0, 0.1], [4.07, 1.33, 0.075]
   ];
 
+  // iOS: keep playing despite the silent switch (Safari 16.4+; harmless elsewhere).
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (e) { /* ignore */ }
+
   window.VoyageAudio = {
     /* Must be called from a user gesture (Cast Off click). */
     unlock: function () { return ensureCtx(); },
+
+    /* Build the noise buffers ahead of time (first touch in the harbor) so the
+       cast-off click doesn't pay the ~50ms buffer synthesis on the main thread. */
+    prewarm: function () {
+      if (!ctx && createCtx()) ctx.suspend();
+    },
+
+    /* After tab switches / iOS audio interruptions: resume only if we already
+       have a context (never creates one outside a gesture). */
+    resumeIfNeeded: function () {
+      if (!ctx || suspendTimer) return;
+      if (ctx.state !== 'running') {
+        var p = ctx.resume();
+        if (p && p.catch) p.catch(function () { /* still blocked */ });
+      }
+    },
 
     setAmbience: function (on) {
       ambienceOn = on;
