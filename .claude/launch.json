@@ -3,9 +3,10 @@
   "configurations": [
     {
       "name": "voyage",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4173"],
-      "port": 4173
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "python3 -m http.server \"${PORT:-4174}\""],
+      "autoPort": true,
+      "port": 4174
     }
   ]
 }

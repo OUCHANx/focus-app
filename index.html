@@ -167,6 +167,9 @@
                data-i18n-attr="placeholder:harbor.intention">
 
         <button id="btn-castoff" class="btn-primary" data-i18n="harbor.castOff">Cast off</button>
+        <p id="firstrun-hint" class="firstrun-hint" hidden data-i18n="harbor.firstRun">Finish your voyage and the island joins your logbook — 24 islands wait across six seas, and longer voyages reach farther waters. Turning back is always safe: your minutes still count.</p>
+        <p id="today-line" class="today-line" hidden></p>
+        <p id="progress-line" class="progress-line" hidden></p>
       </div>
       <p class="harbor-footer" data-i18n="harbor.footer">No account. Works offline. Your logbook stays on this device.</p>
     </section>
@@ -180,6 +183,7 @@
         <p id="intention-line" hidden></p>
       </div>
       <div id="voyage-controls">
+        <button id="btn-anchor" class="btn-ghost" data-i18n="voyage.anchor">Drop anchor</button>
         <button id="btn-turnback" class="btn-ghost" data-i18n="voyage.turnBack">Turn back</button>
         <button id="btn-openwater" class="btn-ghost" data-i18n="voyage.openWater">Open water</button>
         <button id="btn-still" class="btn-ghost" data-i18n="voyage.still">Still water</button>
@@ -198,6 +202,7 @@
         <div id="arrival-name"></div>
         <p id="arrival-flavor"></p>
         <p id="arrival-revisit" hidden></p>
+        <p id="arrival-curio" hidden></p>
         <p id="arrival-rankup" hidden></p>
         <p id="arrival-meta"></p>
         <div class="arrival-actions">
@@ -237,6 +242,9 @@
             <div class="stat-value" id="stat-miles"></div>
           </div>
         </div>
+
+        <h2 data-i18n="logbook.week">Last 7 days</h2>
+        <div id="week-chart"></div>
 
         <h2 data-i18n="logbook.collection">Island collection</h2>
         <div id="collection"></div>
@@ -318,7 +326,7 @@
       </div>
     </div>
 
-    <p class="version">Voyage v1.1.0</p>
+    <p class="version">Voyage v1.2.0</p>
   </aside>
 
   <!-- ======== turn-back confirm ======== -->

@@ -1,7 +1,7 @@
 /* Voyage Timer — offline cache (cache-first app shell). */
 'use strict';
 
-var CACHE = 'voyage-v1.1.0';
+var CACHE = 'voyage-v1.2.0';
 var ASSETS = [
   './',
   './index.html',

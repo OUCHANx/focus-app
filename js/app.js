@@ -233,7 +233,38 @@
 
   /* ---- harbor ---- */
 
+  function sameLocalDay(a, b) {
+    var da = new Date(a), db = new Date(b);
+    return da.getFullYear() === db.getFullYear() &&
+      da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+  }
+
+  function minutesOn(dayMs) {
+    var sum = 0;
+    logbook.forEach(function (e) {
+      if (e.at && sameLocalDay(e.at, dayMs)) sum += (e.elapsedMin || 0);
+    });
+    return sum;
+  }
+
   function renderHarbor() {
+    var todayMin = minutesOn(Date.now());
+    var todayLine = $('#today-line');
+    todayLine.textContent = todayMin > 0 ? t('harbor.today', { time: fmtMinutes(todayMin) }) : '';
+    todayLine.hidden = todayMin <= 0;
+    $('#firstrun-hint').hidden = logbook.length > 0;
+    var progressLine = $('#progress-line');
+    if (stats.voyages > 0) {
+      progressLine.textContent = t('harbor.progressLine', {
+        found: Object.keys(visitsByIsland()).length,
+        total: Islands.LIST.length,
+        nmi: stats.nmi
+      });
+      progressLine.hidden = false;
+    } else {
+      progressLine.hidden = true;
+    }
+
     $$('#duration-pills button').forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-min')) === selectedMin));
     });
@@ -281,6 +312,7 @@
 
   function setupVoyageView(dest) {
     currentDest = dest;
+    updateAnchorUI();
     $('#voyage-dest').textContent = maskedDestName(dest);
     var intention = voyage && voyage.intention;
     $('#intention-line').textContent = intention || '';
@@ -290,7 +322,38 @@
   }
 
   function remainingMs() {
-    return voyage ? Math.max(0, voyage.endTime - Date.now()) : 0;
+    if (!voyage) return 0;
+    // While anchored (paused), the remaining time is frozen at the moment the
+    // anchor dropped; endTime shifts forward when the anchor is weighed.
+    var ref = voyage.anchoredAt || Date.now();
+    return Math.max(0, voyage.endTime - ref);
+  }
+
+  /* Minutes of actual sailing (excludes time spent at anchor). */
+  function elapsedActiveMin(v) {
+    var anchored = (v.anchorMs || 0) + (v.anchoredAt ? Date.now() - v.anchoredAt : 0);
+    return Math.max(0, Math.floor((Date.now() - v.startedAt - anchored) / 60000));
+  }
+
+  function updateAnchorUI() {
+    var anchored = !!(voyage && voyage.anchoredAt);
+    document.body.classList.toggle('anchored', anchored);
+    $('#btn-anchor').textContent = t(anchored ? 'voyage.weigh' : 'voyage.anchor');
+  }
+
+  function toggleAnchor() {
+    if (!voyage || finished) return;
+    if (voyage.anchoredAt) {
+      var pausedFor = Date.now() - voyage.anchoredAt;
+      voyage.endTime += pausedFor;
+      voyage.anchorMs = (voyage.anchorMs || 0) + pausedFor;
+      voyage.anchoredAt = null;
+    } else {
+      voyage.anchoredAt = Date.now();
+    }
+    lsSet(LS.current, voyage);
+    updateAnchorUI();
+    renderTick(true);
   }
 
   function fmtCountdown(ms) {
@@ -320,7 +383,8 @@
     if (sub !== lastSub) { $('#countdown-sub').textContent = sub; lastSub = sub; }
     setProgress(1 - rem / total, instant);
     if (currentDest) {
-      var title = t('harbor.nmi', { n: remNmi }) + ' ⛵ ' + maskedDestName(currentDest);
+      var icon = voyage.anchoredAt ? '⚓' : '⛵';
+      var title = t('harbor.nmi', { n: remNmi }) + ' ' + icon + ' ' + maskedDestName(currentDest);
       if (title !== lastTitle) { document.title = title; lastTitle = title; }
     }
   }
@@ -377,8 +441,13 @@
     Audio.setVolume(settings.volume);
     if (settings.bell) Audio.departureTick();
     Audio.sail();
+    $('#intention').value = '';
+    if (settings.ambience && !settings.soundHinted) {
+      settings.soundHinted = true;
+      saveSettings();
+      toast(t('settings.soundHint'));
+    }
 
-    maybeShowNotifyBanner();
     if (settings.wakeLock) requestWakeLock();
 
     setupVoyageView(dest);
@@ -419,6 +488,10 @@
       lsSet(LS.stats, stats);
       var rankAfter = rankFor(stats.nmi);
       if (rankAfter !== rankBefore) rankUp = rankAfter;
+      // Ask the browser not to evict the logbook under storage pressure.
+      try {
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+      } catch (e) { /* ignore */ }
     }
     lsRemove(LS.current);
 
@@ -434,6 +507,7 @@
     arrivalInfo = { dest: dest, v: v, rankUp: rankUp };
     setProgress(1, false);
     voyage = null;
+    document.body.classList.remove('anchored');
 
     var showCard = function () {
       setView('arrival');
@@ -441,6 +515,11 @@
       document.title = '🏝️ ' + t('arrival.landHo');
       setFavicon(true);
       $('#arrival-title').focus({ preventScroll: true });
+      // The right moment to offer the bell: just after the first payoff.
+      maybeShowNotifyBanner();
+      if (stats.voyages > 0 && stats.voyages % 10 === 0) {
+        setTimeout(function () { toast(t('logbook.backupNudge')); }, 2500);
+      }
     };
     // Give the ship its arrival beat: let it visibly glide the last stretch to
     // the island before the card rises (mirrors the turn-back drift). Skipped
@@ -464,6 +543,15 @@
     var rankUp = arrivalInfo.rankUp;
     $('#arrival-rankup').textContent = rankUp ? t('arrival.rankUp', { rank: t(rankUp) }) : '';
     $('#arrival-rankup').hidden = !rankUp;
+    // Return visits stay alive: a small curio found ashore, varying per visit.
+    var curio = '';
+    if (!dest.sandbar && !dest.isNew) {
+      var visitCount = visitsByIsland()[dest.island.id] || 1;
+      var seed = dest.island.id.length * 7 + visitCount;
+      curio = t('curio.' + ((seed % 8) + 1));
+    }
+    $('#arrival-curio').textContent = curio;
+    $('#arrival-curio').hidden = !curio;
     $('#arrival-meta').textContent =
       fmtMinutes(v.durationMin) + ' · ' + t('harbor.nmi', { n: v.durationMin }) + ' · ' + fmtDate(v.endTime);
   }
@@ -471,26 +559,41 @@
   function notifyArrival(dest, v) {
     if (!settings.notify) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    try {
-      var n = new Notification(t('notify.title', { island: destName(dest) }), {
-        body: t('notify.body', { min: v.durationMin }),
-        icon: 'assets/favicon-arrival.svg',
-        tag: 'voyage-complete'
-      });
-      n.onclick = function () { window.focus(); n.close(); };
-    } catch (e) { /* blocked at OS level */ }
+    var title = t('notify.title', { island: destName(dest) });
+    var opts = {
+      body: t('notify.body', { min: v.durationMin }),
+      icon: 'assets/icon-192.png',
+      tag: 'voyage-complete'
+    };
+    var legacy = function () {
+      try {
+        var n = new Notification(title, opts);
+        n.onclick = function () { window.focus(); n.close(); };
+      } catch (e) { /* Android Chrome requires the SW path; OS may block */ }
+    };
+    // Android Chrome throws on the page-context constructor — prefer the SW.
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready
+        .then(function (reg) {
+          if (reg && reg.showNotification) reg.showNotification(title, opts);
+          else legacy();
+        })
+        .catch(legacy);
+    } else {
+      legacy();
+    }
   }
 
   /* ---- turn back ---- */
 
   function openConfirm() {
     if (!voyage) return;
-    var elapsedMin = Math.min(voyage.durationMin,
-      Math.max(1, Math.floor((Date.now() - voyage.startedAt) / 60000)));
-    $('#confirm-body').textContent = t('voyage.confirmBody', {
-      island: maskedDestName(destOfVoyage(voyage)),
-      min: elapsedMin
-    });
+    var elapsedMin = Math.min(voyage.durationMin, elapsedActiveMin(voyage));
+    var island = maskedDestName(destOfVoyage(voyage));
+    // Sub-minute false starts get honest copy (and won't be logged at all).
+    $('#confirm-body').textContent = elapsedMin < 1
+      ? t('voyage.confirmBodyShort', { island: island })
+      : t('voyage.confirmBody', { island: island, n: elapsedMin });
     $('#confirm-modal').classList.add('open');
     $('#btn-keep').focus();
   }
@@ -510,10 +613,10 @@
     finished = true;
     stopTicking();
     var v = voyage;
-    var elapsedMin = Math.min(v.durationMin,
-      Math.max(0, Math.floor((Date.now() - v.startedAt) / 60000)));
+    var elapsedMin = Math.min(v.durationMin, elapsedActiveMin(v));
 
-    if (!alreadyLogged(v)) {
+    // A sub-minute false start shouldn't permanently stain the logbook.
+    if (elapsedMin >= 1 && !alreadyLogged(v)) {
       logbook.push({
         type: 'turnback', islandId: v.islandId, startedAt: v.startedAt, at: Date.now(),
         durationMin: v.durationMin, elapsedMin: elapsedMin, cargo: v.cargo, intention: v.intention
@@ -595,8 +698,46 @@
 
   /* ---- logbook ---- */
 
+  /* Calm 7-day bar chart: minutes per local day, today highlighted. */
+  function renderWeekChart() {
+    var days = [];
+    var maxMin = 0;
+    for (var i = 6; i >= 0; i--) {
+      var dayMs = Date.now() - i * 86400000;
+      var min = minutesOn(dayMs);
+      maxMin = Math.max(maxMin, min);
+      days.push({ ms: dayMs, min: min, today: i === 0 });
+    }
+    var lang = window.i18n.getLang();
+    var wd;
+    try { wd = new Intl.DateTimeFormat(lang, { weekday: 'narrow' }); }
+    catch (e) { wd = null; }
+
+    var W = 322, H = 96, barW = 30, gap = 16, base = H - 22, maxH = 56;
+    var parts = [];
+    days.forEach(function (d, idx) {
+      var x = 8 + idx * (barW + gap);
+      var h = maxMin > 0 ? Math.max(d.min > 0 ? 4 : 2, (d.min / maxMin) * maxH) : 2;
+      var fill = d.today ? 'var(--accent)' : 'var(--sea-3)';
+      parts.push('<rect x="' + x + '" y="' + (base - h) + '" width="' + barW +
+        '" height="' + h + '" rx="3" fill="' + fill + '"' + (d.min === 0 ? ' opacity="0.35"' : '') + '/>');
+      if (d.min > 0) {
+        parts.push('<text x="' + (x + barW / 2) + '" y="' + (base - h - 5) +
+          '" text-anchor="middle" class="wk-val">' + fmtNum(d.min) + '</text>');
+      }
+      var label = wd ? wd.format(new Date(d.ms)) : new Date(d.ms).getDay();
+      parts.push('<text x="' + (x + barW / 2) + '" y="' + (base + 15) +
+        '" text-anchor="middle" class="wk-day' + (d.today ? ' wk-today' : '') + '">' + label + '</text>');
+    });
+    var total = days.reduce(function (s, d) { return s + d.min; }, 0);
+    $('#week-chart').innerHTML =
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" class="week-svg" role="img" aria-label="' +
+      t('logbook.week') + ': ' + fmtMinutes(total) + '">' + parts.join('') + '</svg>';
+  }
+
   function rankFor(nmi) {
     if (nmi >= 10000) return 'rank.admiral';
+    if (nmi >= 7000) return 'rank.commodore';
     if (nmi >= 4000) return 'rank.captain';
     if (nmi >= 1500) return 'rank.navigator';
     if (nmi >= 500) return 'rank.bosun';
@@ -604,7 +745,8 @@
   }
 
   var RANK_STEPS = [
-    [500, 'rank.bosun'], [1500, 'rank.navigator'], [4000, 'rank.captain'], [10000, 'rank.admiral']
+    [500, 'rank.bosun'], [1500, 'rank.navigator'], [4000, 'rank.captain'],
+    [7000, 'rank.commodore'], [10000, 'rank.admiral']
   ];
 
   function renderLogbook() {
@@ -616,6 +758,7 @@
     $('#rank-progress').textContent = nextRank
       ? t('rank.progress', { n: nextRank[0] - stats.nmi, rank: t(nextRank[1]) })
       : '';
+    renderWeekChart();
     $('#stat-total').textContent = fmtMinutes(stats.totalMin);
     $('#stat-voyages').textContent = fmtNum(stats.voyages);
     var visits = visitsByIsland();
@@ -742,6 +885,10 @@
         if (!data || data.v !== 1 || !Array.isArray(data.logbook) || typeof data.stats !== 'object') {
           throw new Error('bad shape');
         }
+        if (logbook.length &&
+            !window.confirm(t('logbook.importConfirm', { n: logbook.length }))) {
+          return;
+        }
         logbook = data.logbook;
         stats = Object.assign({ totalMin: 0, voyages: 0, nmi: 0 }, data.stats);
         lsSet(LS.logbook, logbook);
@@ -832,6 +979,7 @@
     if (view === 'voyage' && voyage) {
       currentDest = destOfVoyage(voyage);
       $('#voyage-dest').textContent = maskedDestName(currentDest);
+      updateAnchorUI();
       renderTick(true);
     }
   }
@@ -854,7 +1002,9 @@
       finished = false;
       var dest = destOfVoyage(cur);
       setupVoyageView(dest);
-      if (cur.endTime <= Date.now()) {
+      // An anchored voyage is frozen — judge completion by its frozen remainder.
+      var remaining = cur.anchoredAt ? cur.endTime - cur.anchoredAt : cur.endTime - Date.now();
+      if (remaining <= 0) {
         finishVoyage({ instant: true });
       } else {
         setView('voyage');
@@ -907,6 +1057,11 @@
       setView('voyage');
       startTicking();
       if (settings.wakeLock) requestWakeLock();
+    } else if (cur && voyage && cur.startedAt === voyage.startedAt) {
+      // Same voyage updated elsewhere (anchor dropped/weighed) — adopt it.
+      voyage = cur;
+      updateAnchorUI();
+      renderTick(true);
     } else if (!cur && voyage && !finished) {
       if (remainingMs() <= 0) {
         // Another tab completed it — celebrate here too (dedupe guard skips re-logging).
@@ -946,17 +1101,31 @@
     $('#settings-backdrop').addEventListener('click', closeSettings);
 
     $('#countdown').addEventListener('click', function () {
+      if (document.body.classList.contains('openwater')) {
+        document.body.classList.remove('openwater');
+        return;
+      }
       readout = readout === 'time' ? 'nmi' : 'time';
       renderTick(true);
     });
+    $('#btn-anchor').addEventListener('click', toggleAnchor);
     $('#btn-turnback').addEventListener('click', openConfirm);
     $('#btn-keep').addEventListener('click', closeConfirm);
     $('#btn-confirm-turnback').addEventListener('click', confirmTurnBack);
-    $('#btn-openwater').addEventListener('click', function () {
+    $('#btn-openwater').addEventListener('click', function (e) {
+      e.stopPropagation();
       document.body.classList.add('openwater');
       var hint = $('#openwater-hint');
+      var coarse = window.matchMedia('(pointer: coarse)').matches;
+      hint.textContent = t(coarse ? 'voyage.openWaterHintTouch' : 'voyage.openWaterHint');
       hint.classList.add('show');
       setTimeout(function () { hint.classList.remove('show'); }, 4000);
+    });
+    // Touch devices have no Esc — any tap on the open water brings you back.
+    document.addEventListener('click', function () {
+      if (document.body.classList.contains('openwater')) {
+        document.body.classList.remove('openwater');
+      }
     });
 
     $('#btn-again').addEventListener('click', function () { setView('harbor'); });
@@ -1105,6 +1274,14 @@
     syncSettingsUI();
     setTitleIdle();
     resume();
+    // Gentle welcome after a quiet week — never a count of days missed.
+    if (logbook.length && document.body.getAttribute('data-view') === 'harbor') {
+      var lastAt = 0;
+      logbook.forEach(function (e) { if (e.at > lastAt) lastAt = e.at; });
+      if (Date.now() - lastAt > 7 * 86400000) {
+        setTimeout(function () { toast(t('welcome.back')); }, 1200);
+      }
+    }
     // https only: a cache-first worker on localhost makes development confusing.
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(function () { /* offline still works via HTTP cache */ });
