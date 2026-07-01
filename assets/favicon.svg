@@ -1,9 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#D5EAE6"/>
-  <path d="M14 40 L50 40 L44 48 L20 48 Z" fill="#A0795A"/>
-  <rect x="31" y="12" width="2.4" height="27" fill="#A98A66"/>
-  <path d="M35 14 L49 37 L35 37 Z" fill="#FDFAF1"/>
-  <path d="M30 17 L18 37 L30 37 Z" fill="#FDFAF1" opacity="0.92"/>
-  <path d="M31 12 l-8 2.5 l8 2.5 Z" fill="#E8A87C"/>
-  <path d="M4 50 Q10 46 16 50 T28 50 T40 50 T52 50 T64 50 L64 64 L0 64 Z" fill="#84BCC4"/>
+  <g transform="translate(30 44) scale(0.42)">
+    <path d="M11 -19 L7.6 -108 Q-28 -68 -36 -20.5 Q-13 -16.5 11 -19 Z" fill="#FDFAF1"/>
+    <path d="M9.8 -8.5 L12.2 -8.5 L7.2 -112 L4.8 -112 Z" fill="#A98A66"/>
+    <path d="M10 -18 L-38 -19.5" fill="none" stroke="#A98A66" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M48 -11.5 L11.3 -100 Q0 -62 -2 -24 Q24 -12 48 -11.5 Z" fill="#EFEDE2"/>
+    <clipPath id="fhull">
+      <path d="M50 -12 C 24 -8.5 -12 -5.8 -46 -7 L-42 4 C -22 7.5 8 7 30 3 Q 45 -1 50 -12 Z"/>
+    </clipPath>
+    <g clip-path="url(#fhull)">
+      <rect x="-50" y="-14" width="104" height="12.8" fill="#A0795A"/>
+      <rect x="-50" y="-1.4" width="104" height="2" fill="#FDFAF1" opacity="0.92"/>
+      <rect x="-50" y="0.6" width="104" height="14" fill="#6E5440"/>
+    </g>
+    <path d="M6 -112 C 0 -113.5 -6 -112.5 -10 -110 L-5.5 -108.7 L-9.5 -106.5 C -4.5 -106 1 -107 6 -108.5 Z" fill="#E8A87C"/>
+  </g>
+  <path d="M0 50 Q8 46 16 50 T32 50 T48 50 T64 50 L64 64 L0 64 Z" fill="#84BCC4"/>
 </svg>

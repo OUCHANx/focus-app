@@ -41,7 +41,7 @@
   --sea-1: #1C2E3A;
   --sea-2: #24404D;
   --sea-3: #2E5360;
-  --sea-4: #2E5360;
+  --sea-4: #27485A;
   --surface: #1F2A35;
   --island: #5E7D5A;
   --ink: #D7E1E6;
@@ -73,6 +73,12 @@
 
 html, body { height: 100%; }
 
+html {
+  /* iOS 26 tints browser chrome from the bottom-most background — match the sea. */
+  background: var(--sea-4);
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -83,6 +89,8 @@ body {
   overflow: hidden;
   transition: background-color 450ms var(--ease-calm);
 }
+
+button, select, input, label { touch-action: manipulation; }
 
 :lang(ja) { font-family: system-ui, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic Medium", "Yu Gothic", Meiryo, sans-serif; }
 :lang(zh-Hans) { font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -107,6 +115,45 @@ h1, h2, h3 { font-weight: 500; margin: 0; }
   inset: 0;
   z-index: 0;
   contain: strict;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ---------- boat tones (flat palette: hull 2 tones + stripe, sails 2, spars 1, accent 1) ---------- */
+
+.b-hull { fill: var(--hull); }
+.b-hull-deep {
+  fill: var(--trunk);
+  fill: color-mix(in srgb, var(--hull) 62%, #14202B);
+}
+.b-boot { fill: var(--sail); opacity: 0.92; }
+.b-cabin {
+  fill: var(--trunk);
+  fill: color-mix(in srgb, var(--hull) 72%, #14202B);
+}
+.b-port { fill: var(--sail); opacity: 0.85; }
+.b-sail { fill: var(--sail); }
+.b-jib {
+  fill: var(--sail);
+  fill: color-mix(in srgb, var(--sail) 90%, var(--sea-3));
+}
+.b-seam path { fill: none; stroke: var(--ink); stroke-width: 0.8; opacity: 0.2; }
+.b-mast { fill: var(--trunk); }
+.b-spar { fill: none; stroke: var(--trunk); stroke-width: 2.4; stroke-linecap: round; }
+.b-stay { fill: none; stroke: var(--trunk); stroke-width: 0.9; opacity: 0.45; stroke-linecap: round; }
+.b-foam circle { fill: var(--sail); opacity: 0.75; }
+.b-wake { fill: none; stroke: var(--sail); stroke-width: 1.6; opacity: 0.3; stroke-linecap: round; }
+.b-shadow { fill: var(--sea-4); opacity: 0.18; }
+.b-pennant { fill: var(--accent); }
+
+/* sails rise as the mooring line is cast off */
+#mainsail, #jib { transform-box: fill-box; transform-origin: 50% 100%; }
+body.departing #mainsail { animation: sail-raise 1.1s var(--ease-calm); }
+body.departing #jib { animation: sail-raise 1.1s var(--ease-calm) 150ms backwards; }
+@keyframes sail-raise {
+  from { transform: scaleY(0.12); }
+  to   { transform: scaleY(1); }
 }
 
 #scene svg.sea {
@@ -141,10 +188,20 @@ h1, h2, h3 { font-weight: 500; margin: 0; }
 }
 
 #boat-track {
-  transform: translate(150px, 503px) translateX(calc(var(--progress, 0) * 770px));
+  transform: translate(var(--boat-x0, 150px), 503px)
+             translateX(calc(var(--progress, 0) * var(--boat-span, 770px)))
+             scale(var(--boat-scale, 1));
   transition: transform 1s linear;
   will-change: transform;
 }
+
+/* day passage: the sun sinks gently toward the horizon as the voyage progresses */
+#sun {
+  transform: translateX(var(--sun-shift, 0px))
+             translateY(calc(var(--sun-y, 0px) + var(--progress, 0) * 55px));
+  transition: transform 1s linear;
+}
+#moon-core { transform: translateX(var(--sun-shift, 0px)) translateY(var(--sun-y, 0px)); }
 html.no-anim #boat-track,
 html.no-anim #scene-island-inner { transition: none !important; }
 html.drifting #boat-track { transition: transform 1.5s ease-in-out; }
@@ -202,10 +259,12 @@ html[data-still] #boat-bob { animation: none; }
   align-items: center;
   justify-content: space-between;
   padding: 18px 26px;
+  padding-block-start: calc(18px + env(safe-area-inset-top, 0px));
   z-index: 20;
   visibility: visible;
   transition: opacity 350ms var(--ease-calm), visibility 0s;
 }
+.top-bar .btn-ghost { white-space: nowrap; }
 
 body:not([data-view="harbor"]) .top-bar {
   opacity: 0;
@@ -276,6 +335,7 @@ body[data-view="logbook"] #view-logbook { display: block; }
   transform: translate(-50%, -50%);
   width: min(460px, 92vw);
   max-height: min(86vh, calc(100vh - 130px)); /* leave room for top bar + footer */
+  max-height: min(86dvh, calc(100dvh - 130px)); /* mobile URL-bar-safe */
   overflow-y: auto;
   background: var(--surface);
   border-radius: var(--radius);
@@ -308,7 +368,7 @@ body[data-view="logbook"] #view-logbook { display: block; }
   padding: 7px 16px;
   min-width: 54px;
   color: var(--ink-soft);
-  transition: all 200ms var(--ease-calm);
+  transition: color 200ms var(--ease-calm), background-color 200ms var(--ease-calm), border-color 200ms var(--ease-calm);
 }
 .pills button:hover { color: var(--ink); border-color: var(--ink-soft); }
 .pills button[aria-pressed="true"] {
@@ -356,7 +416,7 @@ body[data-view="logbook"] #view-logbook { display: block; }
   background: none;
   padding: 8px 18px;
   color: var(--ink-soft);
-  transition: all 200ms var(--ease-calm);
+  transition: color 200ms var(--ease-calm), background-color 200ms var(--ease-calm);
 }
 .seg button + button {
   border-inline-start: 1px solid var(--ink-soft);
@@ -394,7 +454,7 @@ body[data-view="logbook"] #view-logbook { display: block; }
 
 .harbor-footer {
   position: fixed;
-  inset-block-end: 14px;
+  inset-block-end: calc(14px + env(safe-area-inset-bottom, 0px));
   inset-inline-start: 50%;
   transform: translateX(-50%);
   width: fit-content;
@@ -417,14 +477,14 @@ body[data-view="logbook"] #view-logbook { display: block; }
 
 #voyage-top {
   position: fixed;
-  inset-block-start: 9vh;
+  inset-block-start: calc(9vh + env(safe-area-inset-top, 0px));
   inset-inline: 0;
   text-align: center;
   z-index: 10;
 }
 
 #countdown {
-  font-size: clamp(3.5rem, 6vw + 1rem, 8rem);
+  font-size: clamp(3.2rem, 13vw, 8rem);
   font-weight: 300;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
@@ -434,6 +494,8 @@ body[data-view="logbook"] #view-logbook { display: block; }
   line-height: 1.1;
   padding: 0 16px;
   border-radius: 16px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #voyage-dest-line {
@@ -473,9 +535,9 @@ body[data-view="logbook"] #view-logbook { display: block; }
 
 #voyage-controls {
   position: fixed;
-  inset-block-end: 22px;
-  inset-inline-start: 26px;
-  inset-inline-end: 26px;
+  inset-block-end: calc(22px + env(safe-area-inset-bottom, 0px));
+  inset-inline-start: calc(26px + env(safe-area-inset-left, 0px));
+  inset-inline-end: calc(26px + env(safe-area-inset-right, 0px));
   width: fit-content;
   display: flex;
   flex-wrap: wrap;
@@ -483,7 +545,7 @@ body[data-view="logbook"] #view-logbook { display: block; }
   gap: 4px;
   z-index: 10;
   background: var(--surface);
-  border-radius: 999px;
+  border-radius: 26px;
   padding: 4px 14px 4px 6px;
   box-shadow: var(--shadow);
   visibility: visible;
@@ -497,7 +559,7 @@ body[data-view="logbook"] #view-logbook { display: block; }
 
 #openwater-hint {
   position: fixed;
-  inset-block-end: 26px;
+  inset-block-end: calc(26px + env(safe-area-inset-bottom, 0px));
   inset-inline-start: 50%;
   transform: translateX(-50%);
   width: fit-content;
@@ -722,6 +784,10 @@ body.openwater #castoff-caption {
   visibility: visible;
   transition: transform 350ms var(--ease-calm), visibility 0s;
 }
+#settings-panel {
+  padding-block-start: calc(24px + env(safe-area-inset-top, 0px));
+  padding-block-end: calc(40px + env(safe-area-inset-bottom, 0px));
+}
 
 .settings-head {
   display: flex;
@@ -810,7 +876,7 @@ body.openwater #castoff-caption {
 
 #notify-banner {
   position: fixed;
-  inset-block-start: 18px;
+  inset-block-start: calc(18px + env(safe-area-inset-top, 0px));
   inset-inline-end: 18px;
   width: min(330px, calc(100vw - 36px));
   background: var(--surface);
@@ -837,7 +903,7 @@ body.openwater #castoff-caption {
 
 #toast {
   position: fixed;
-  inset-block-end: 30px;
+  inset-block-end: calc(30px + env(safe-area-inset-bottom, 0px));
   inset-inline-start: 50%;
   transform: translate(-50%, 10px);
   background: var(--surface);
@@ -855,15 +921,89 @@ body.openwater #castoff-caption {
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- logbook rank progress ---------- */
+
+.rank-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.rank-progress { font-size: 0.78rem; color: var(--ink-soft); padding-inline-start: 4px; }
+
+/* ---------- harbor hints & week chart ---------- */
+
+.firstrun-hint {
+  margin: 14px 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+.today-line {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  text-align: center;
+}
+.progress-line {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* anchored (paused) voyage */
+body.anchored #boat-bob { animation-play-state: paused; }
+body.anchored .b-wake, body.anchored .b-foam { opacity: 0.06; }
+body.anchored #countdown { opacity: 0.7; }
+
+#week-chart { max-width: 360px; }
+.week-svg { width: 100%; display: block; }
+.wk-val { font-size: 11px; fill: var(--ink-soft); }
+.wk-day { font-size: 11px; fill: var(--ink-soft); }
+.wk-today { fill: var(--accent-text); font-weight: 600; }
+
 /* ---------- island art ---------- */
 
 .island-art { overflow: visible; }
 .island-art.fogged { opacity: 0.85; }
 
-/* ---------- small screens (don't break tablets) ---------- */
+/* ---------- touch devices ---------- */
+
+@media (pointer: coarse) {
+  .pills button, .seg button, .btn-ghost, .btn-soft { min-height: 44px; }
+  .pills button { min-width: 48px; }
+  .pills input[type="number"] { min-height: 44px; width: 84px; }
+  select.lang, .set-row select { min-height: 44px; }
+  .set-row input[type="checkbox"] { width: 22px; height: 22px; }
+  #voyage-controls input[type="range"] { min-height: 44px; }
+}
+
+/* ---------- small screens ---------- */
 
 @media (max-width: 640px) {
-  #view-harbor .card { padding: 20px; }
-  #voyage-top { inset-block-start: 7vh; }
+  .top-bar { padding-inline: 12px; }
+  .brand-tag { display: none; }
+  .top-actions { gap: 2px; }
+  .top-bar .btn-ghost { padding: 8px 9px; }
+  select.lang { padding: 7px 6px; }
+
+  #view-harbor .card {
+    width: calc(100vw - 20px);
+    padding: 18px 18px 20px;
+  }
+  .dest .island-art { width: 84px; }
+  .harbor-footer { font-size: 0.72rem; }
+
+  #voyage-top { inset-block-start: calc(11vh + env(safe-area-inset-top, 0px)); }
+  #voyage-controls {
+    inset-inline: 8px;
+    margin-inline: auto;
+    max-width: calc(100vw - 16px);
+    justify-content: center;
+    padding: 4px 10px;
+  }
+  /* still water & volume live in the settings panel on phones — keep one calm row */
+  #btn-still, #voyage-volume { display: none; }
+
   .stats-row { grid-template-columns: repeat(2, 1fr); }
+  .logbook-inner { padding: 28px 14px 70px; }
+  .isle-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .modal-card { padding: 20px 20px 22px; }
+  #view-arrival .card { padding: 24px 20px 20px; }
 }
